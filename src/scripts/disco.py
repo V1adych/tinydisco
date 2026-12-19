@@ -50,7 +50,7 @@ SPECS = (
 
 @dataclass(frozen=True)
 class Config:
-    games: tuple[str, ...] = tuple(name for name in SPECS if not name.startswith("Arc-") or name[4:] in arc.TRAIN)  # envs.make names, each with a Spec in SPECS
+    games: tuple[str, ...] = tuple(f"Arc-{game}" for game in arc.TRAIN)
     agents_per_game: int = 2
     num_envs: int = 32  # per agent
     num_steps: int = 29  # T of a rollout
