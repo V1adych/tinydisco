@@ -1,0 +1,76 @@
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.2
+    restart: unless-stopped
+    user: "10001:10001"
+    working_dir: /data
+    environment:
+      HOME: /tmp
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    volumes:
+      - ./data:/data
+    command: >-
+      mlflow server --host 0.0.0.0 --port 5000 --workers 1
+      --allowed-hosts ${PUBLIC_IP:?run ./start.sh first},127.0.0.1:5000
+      --backend-store-uri sqlite:////data/mlflow.db
+      --serve-artifacts --artifacts-destination /data/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 15s
+      start_period: 60s
+
+  certbot:
+    image: certbot/certbot:v5.12.1
+    restart: unless-stopped
+    init: true
+    ports:
+      - "80:80"
+    volumes:
+      - certificates:/etc/letsencrypt
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while :; do
+          if certbot certonly --standalone --ip-address "${PUBLIC_IP}" --cert-name mlflow \
+              --preferred-profile shortlived --keep-until-expiring --non-interactive \
+              --agree-tos --register-unsafely-without-email; then
+            sleep 12h
+          else
+            sleep 1h
+          fi
+        done
+    healthcheck:
+      test: ["CMD", "openssl", "x509", "-checkend", "3600", "-noout", "-in", "/etc/letsencrypt/live/mlflow/fullchain.pem"]
+      interval: 30s
+      start_period: 90s
+
+  nginx:
+    image: nginx:1.30.9-trixie
+    restart: unless-stopped
+    depends_on:
+      mlflow: {condition: service_healthy}
+      certbot: {condition: service_healthy}
+    ports:
+      - "443:443"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -sS -o /dev/null -w '%{http_code}' --connect-to ::127.0.0.1:
+          https://${PUBLIC_IP}/health | grep -qx 401
+      interval: 30s
+      start_period: 30s
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./.htpasswd:/etc/nginx/htpasswd:ro
+      - certificates:/etc/letsencrypt:ro
+    # Pick up renewed six-day certificates without giving Certbot the Docker socket.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        (while sleep 6h; do nginx -s reload; done) &
+        exec nginx -g 'daemon off;'
+
+volumes:
+  certificates:
