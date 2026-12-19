@@ -12,6 +12,7 @@ services:
     command: >-
       mlflow server --host 0.0.0.0 --port 5000 --workers 1
       --allowed-hosts ${PUBLIC_IP:?run ./start.sh first},127.0.0.1:5000
+      --cors-allowed-origins https://${PUBLIC_IP}
       --backend-store-uri sqlite:////data/mlflow.db
       --serve-artifacts --artifacts-destination /data/artifacts
     healthcheck:
