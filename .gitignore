@@ -1,4 +1,7 @@
 wandb/
+mlflow.db*
+mlruns/
+mlartifacts/
 checkpoints/
 __pycache__/
 .ipynb_checkpoints/

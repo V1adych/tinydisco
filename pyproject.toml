@@ -10,7 +10,8 @@ dependencies = [
     "tyro>=1.0.16",
     "craftax>=1.6.1",
     "orbax-checkpoint",
-    "wandb>=0.30.0",
+    "mlflow-skinny>=3.18.2,<4",
+    "alembic>=1.10,<2",  # MLflow's local SQLite store
     "gymnax>=1.0.1",
     "pytest>=9.1.1",
     "ipykernel>=7.4.0",

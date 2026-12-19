@@ -81,9 +81,9 @@ class Config:
     log_interval: int = 10  # in meta steps
     save_interval: int = 500  # in meta steps, 0 disables checkpoints
     checkpoint_dir: str = "checkpoints"
-    resume: str | None = None  # continue from a checkpoint directory or wandb artifact at its step; optimizer state and agents start fresh
+    resume: str | None = None  # continue from a checkpoint directory or MLflow runs:/<run_id>/checkpoints/<step> at its step; optimizer state and agents start fresh
     track: bool = False
-    wandb_project: str = "tinydisco"
+    experiment: str = "tinydisco"
     run_name: str | None = None
 
 
@@ -386,7 +386,10 @@ def end_of_lifetime(nets: Nets, cfg: Config, env, agent: Agent, buffer: Buffer, 
 
 def train(cfg: Config, specs: dict[str, Spec] = SPECS):
     run_name = cfg.run_name or f"disco_s{cfg.seed}_{time.strftime('%Y%m%d-%H%M%S')}"
-    logger = Logger(cfg, cfg.wandb_project, run_name, cfg.track)  # first, so that wandb records the console of a crash during setup
+    with Logger.start(cfg, run_name) as logger:
+        return _train(cfg, specs, run_name, logger)
+
+def _train(cfg, specs, run_name, logger):
     if len(set(cfg.games)) != len(cfg.games):
         raise ValueError("games must be unique: each ARC game owns one simulator batch")
     games = [make(game)[0] for game in cfg.games]
@@ -506,7 +509,6 @@ def train(cfg: Config, specs: dict[str, Spec] = SPECS):
             path = save_checkpoint(f"{cfg.checkpoint_dir}/{run_name}", i, nnx.merge(meta_graphdef, meta_params))
             logger.upload_checkpoint(path, i)
 
-    logger.close()
     return nnx.merge(meta_graphdef, meta_params)
 
 

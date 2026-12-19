@@ -42,9 +42,9 @@ class Config:
     log_interval: int = 100  # in updates
     save_interval: int = 10_000  # in updates, 0 disables checkpoints
     checkpoint_dir: str = "checkpoints"
-    resume: str | None = None  # continue from a checkpoint directory or wandb artifact at its step; optimizer state starts fresh
+    resume: str | None = None  # continue from a checkpoint directory or MLflow runs:/<run_id>/checkpoints/<step> at its step; optimizer state starts fresh
     track: bool = False
-    wandb_project: str = "ppo"
+    experiment: str = "ppo"
     run_name: str | None = None
 
     @property
@@ -165,7 +165,10 @@ def update(env, env_params, model, optimizer: nnx.Optimizer, carry: StepCarry, c
 def train(cfg: Config):
     assert cfg.num_envs % cfg.num_minibatches == 0, "num_minibatches must divide num_envs"
     run_name = cfg.run_name or f"ppo_{cfg.env_name}_s{cfg.seed}_{time.strftime('%Y%m%d-%H%M%S')}"
-    logger = Logger(cfg, cfg.wandb_project, run_name, cfg.track)  # first, so that wandb records the console of a crash during setup
+    with Logger.start(cfg, run_name) as logger:
+        return _train(cfg, run_name, logger)
+
+def _train(cfg, run_name, logger):
     env = make_craftax_env_from_name(cfg.env_name, auto_reset=True)
     env_params = env.default_params
 
@@ -221,7 +224,6 @@ def train(cfg: Config):
             path = save_checkpoint(f"{cfg.checkpoint_dir}/{run_name}", i * steps_per_update, model)
             logger.upload_checkpoint(path, i * steps_per_update)
 
-    logger.close()
     model, _, _ = nnx.merge(graphdef, state)
     return model
 

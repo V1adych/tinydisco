@@ -3,7 +3,7 @@
 # launch.py passes this file's text and the env; everything is installed here, a custom image was slower to pull than this is to run.
 
 # Delete the instance when this script ends for any reason, so a failed install or a crashed run doesn't bill forever;
-# checkpoints and console output are in wandb. Each provider injects its own id and a key that may delete the instance.
+# Tracked runs upload checkpoints to MLflow. Each provider injects its own id and a key that may delete the instance.
 destroy() {
     if [ -n "$RUNPOD_POD_ID" ]; then
         curl -s "https://api.runpod.io/graphql?api_key=$RUNPOD_API_KEY" -H "Content-Type: application/json" \
@@ -49,7 +49,7 @@ uv sync --frozen --extra gpu --config-settings-package arcgpu:backend=cuda || ex
 export LD_LIBRARY_PATH=/usr/local/nvidia/lib:/usr/local/nvidia/lib64:/usr/lib/x86_64-linux-gnu
 # jaxtari's sprite pack; the owner confirmed owning the Atari 2600 ROMs
 JAXTARI_CONFIRM_OWNERSHIP=1 uv run --no-sync install-sprites
-env >> /etc/environment  # so that an ssh session sees the same variables as this script
+env | grep -v '^MLFLOW_TRACKING_' >> /etc/environment  # keep tracking credentials out of SSH defaults
 
 # Without RUN_COMMAND the instance is a plain dev box that stays up
 if [ -z "$RUN_COMMAND" ]; then

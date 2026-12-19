@@ -1,6 +1,6 @@
 """Train a fresh Craftax agent with a frozen Disco rule and Disco's replay/inner learner.
 
-    python src/scripts/rule_craftax.py --meta_rule v1adych-team/tinydisco/tinydisco21:step-3600 --track
+    python src/scripts/rule_craftax.py --meta_rule runs:/RUN_ID/checkpoints/3600 --track
 
 Match d and meta_hidden to the rule checkpoint. Each seed starts a new agent; the rule never updates.
 """
@@ -26,7 +26,7 @@ from scripts.disco import Spec, act, init_buffer, init_envs, learn, make_nets, s
 
 @dataclass(frozen=True)
 class Config:
-    meta_rule: str  # checkpoint directory or wandb artifact of a disco.py meta-network
+    meta_rule: str  # checkpoint directory or MLflow runs:/<run_id>/checkpoints/<step> of a disco.py meta-network
     env_name: str = "Craftax-Classic-Pixels-v1"
     seed: int = 0
     total_timesteps: int = 20_000_000
@@ -48,7 +48,7 @@ class Config:
     save_interval: int = 10_000  # in collection/learning updates; 0 disables checkpoints
     checkpoint_dir: str = "checkpoints"
     track: bool = False
-    wandb_project: str = "tinydisco"
+    experiment: str = "tinydisco"
     run_name: str | None = None
 
     def learner_config(self) -> DiscoConfig:
@@ -81,9 +81,12 @@ def train(cfg: Config):
     assert cfg.num_steps > 0 and cfg.num_envs > 0 and cfg.batch > 0
     assert cfg.buffer_size // cfg.num_steps >= max(cfg.batch, cfg.num_envs), "buffer must hold a learning batch and a collection rollout"
     assert 0 <= cfg.replay <= 1 and cfg.log_interval > 0 and cfg.save_interval >= 0 and cfg.total_timesteps >= 0
-    learner = cfg.learner_config()
     run_name = cfg.run_name or f"rule_{cfg.env_name}_s{cfg.seed}_{time.strftime('%Y%m%d-%H%M%S')}"
-    logger = Logger(cfg, cfg.wandb_project, run_name, cfg.track)
+    with Logger.start(cfg, run_name) as logger:
+        return _train(cfg, run_name, logger)
+
+def _train(cfg, run_name, logger):
+    learner = cfg.learner_config()
     env, _ = make(cfg.env_name)
     nets = make_nets(learner, env, Spec(cfg.convs, cfg.hidden, cfg.lr, (1,)))  # no lifetime resets in evaluation
     meta_network = MetaNetwork(cfg.d, cfg.meta_hidden, nnx.Rngs(0))
@@ -127,7 +130,6 @@ def train(cfg: Config):
             path = save_checkpoint(f"{cfg.checkpoint_dir}/{run_name}", i * steps_per_update, nnx.merge(nets.graphdef, params))
             logger.upload_checkpoint(path, i * steps_per_update)
 
-    logger.close()
     return nnx.merge(nets.graphdef, params)
 
 
